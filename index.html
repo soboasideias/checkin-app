@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Check-in do Evento</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f2f5;
+        }
+        .container {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            width: 90%;
+            max-width: 400px;
+        }
+        h1 {
+            color: #333;
+            margin-top: 0;
+        }
+        select, button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 1rem;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            font-size: 1rem;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        #status {
+            margin-top: 1.5rem;
+            padding: 1rem;
+            border-radius: 6px;
+            font-weight: bold;
+            display: none; /* Começa escondido */
+        }
+        .status-success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .status-failure {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .status-loading {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        #coords {
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 1rem;
+            word-wrap: break-word;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Check-in do Evento</h1>
+
+        <select id="inscrito">
+            <option value="USER-101">Eu sou Ana Silva</option>
+            <option value="USER-102">Eu sou Bruno Costa</option>
+        </select>
+
+        <select id="atividade">
+            <!-- DADOS ATUALIZADOS PARA OS LOCAIS REAIS -->
+            <option value="ATIV-001">Palestra de Abertura (Canto do Campo)</option>
+            <option value="ATIV-002">Workshop Design (Lixeira)</option>
+            <option value="ATIV-003">Apresentação Cases (Canto do Campo)</option>
+            <option value="ATIV-004">Networking (Mercadinho)</option>
+            <option value="ATIV-005">Workshop IA (Lixeira)</option>
+        </select>
+
+        <button id="checkinBtn">Fazer Check-in</button>
+
+        <div id="status"></div>
+        <div id="coords"></div>
+    </div>
+
+    <script>
+        // --- CONFIGURAÇÃO OBRIGÁTÓRIA ---
+        const CLOUD_FUNCTION_URL = "URL_DA_SUA_FUNCAO_AQUI"; // <-- SUBSTITUA AQUI!
+
+        // --- LÓGICA DO APP ---
+        const inscritoSelect = document.getElementById('inscrito');
+        const atividadeSelect = document.getElementById('atividade');
+        const checkinBtn = document.getElementById('checkinBtn');
+        const statusDiv = document.getElementById('status');
+        const coordsDiv = document.getElementById('coords');
+
+        // Função para mostrar mensagens para o usuário
+        function showStatus(message, type) {
+            statusDiv.textContent = message;
+            statusDiv.className = `status-${type}`;
+            statusDiv.style.display = 'block';
+        }
+
+        // Função que usa a API do navegador para pegar o GPS
+        function getGPSCoordinates() {
+            return new Promise((resolve, reject) => {
+                if (!navigator.geolocation) {
+                    reject(new Error("Geolocalização não é suportada por este navegador."));
+                    return;
+                }
+                // Opções para maior precisão
+                const options = {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 0
+                };
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        resolve({
+                            lat: position.coords.latitude,
+                            lon: position.coords.longitude
+                        });
+                    },
+                    (error) => {
+                        reject(new Error(`Erro ao obter localização: ${error.message}`));
+                    },
+                    options
+                );
+            });
+        }
+
+        // Função principal que é chamada pelo botão
+        async function handleCheckin() {
+            showStatus("Iniciando check-in...", "loading");
+            coordsDiv.textContent = '';
+
+            try {
+                // 1. Pegar localização do GPS
+                showStatus("Obtendo sua localização do GPS...", "loading");
+                const coords = await getGPSCoordinates();
+                coordsDiv.textContent = `Coords Capturadas: Lat: ${coords.lat.toFixed(6)}, Lon: ${coords.lon.toFixed(6)}`;
+
+                // 2. Preparar os dados para enviar
+                const dataToSend = {
+                    id_inscrito: inscritoSelect.value,
+                    id_atividade: atividadeSelect.value,
+                    lat: coords.lat,
+                    lon: coords.lon
+                };
+
+                // 3. Enviar para a Cloud Function
+                showStatus("Validando com o servidor...", "loading");
+                const response = await fetch(CLOUD_FUNCTION_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(dataToSend)
+                });
+                
+                const result = await response.json();
+
+                // 4. Mostrar o resultado
+                if (response.ok && result.status === 'success') {
+                    showStatus(result.message, "success");
+                } else {
+                    showStatus(result.message || "Ocorreu um erro.", "failure");
+                }
+
+            } catch (error) {
+                showStatus(error.message, "failure");
+            }
+        }
+
+        checkinBtn.addEventListener('click', handleCheckin);
+    </script>
+</body>
+</html>
